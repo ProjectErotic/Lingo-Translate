@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"lingo-translate/pkg/model"
 )
@@ -22,9 +23,14 @@ import (
 var (
 	gdResPath   = regexp.MustCompile(`^(res|uid)://`)
 	gdLooksCode = regexp.MustCompile(`^[\[\]{}().,%*/+=<>!&|:;@#$\\^-]*$`)
-	// scene files carry little user text but the few labels matter; scan them
-	// with the same variant walker as .res.
-	binaryTextExts = map[string]bool{".scn": true, ".res": true}
+	// Single ASCII token = candidate identifier (BuyBtn, snake_case keys).
+	gdIdentifier = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
+	// Godot property path (modulate:a, position:y).
+	gdPropertyPath = regexp.MustCompile(`^[a-z0-9_]+:[a-z0-9_]+$`)
+	// binary resources (.res) only — .scn scene dumps are node/property
+	// serializations: their strings are node names and paths, never player
+	// text, and the injector never rewrites .scn anyway.
+	binaryTextExts = map[string]bool{".res": true}
 )
 
 func (p *Parser) extractPck(ctx context.Context, pckPath string) ([]model.TextEntry, *model.ExtractionStats, error) {
@@ -117,7 +123,11 @@ func (p *Parser) extractPck(ctx context.Context, pckPath string) ([]model.TextEn
 // isGameText filters engine-internal strings so they don't reach the workspace.
 func isGameText(s string) bool {
 	t := strings.TrimSpace(s)
-	if len(t) < 2 {
+	if len(t) < 2 || !utf8.ValidString(t) {
+		return false // invalid UTF-8 = binary resource noise
+	}
+	// Dev log lines and concatenation fragments.
+	if strings.HasPrefix(t, "[") || strings.HasPrefix(t, "|") {
 		return false
 	}
 	if gdResPath.MatchString(t) {
@@ -145,11 +155,33 @@ func isGameText(s string) bool {
 	if strings.Count(t, "%") >= 2 {
 		return false
 	}
-	// snake_case identifiers (no spaces) are code, not text.
-	if !strings.ContainsAny(t, " \n") && strings.Contains(t, "_") {
+	// Single ASCII tokens (identifiers, node names, snake_case keys) are code.
+	// Plain lowercase words stay: they are just as often UI labels ("Play").
+	if !strings.ContainsAny(t, " \n") && (looksLikeIdentifier(t) || gdPropertyPath.MatchString(t)) {
 		return false
 	}
 	return true
+}
+
+// looksLikeIdentifier reports whether a single ASCII token is an engine
+// identifier rather than a word: snake_case, camelCase/PascalCase, or a short
+// all-caps symbol (SFX, HP).
+func looksLikeIdentifier(t string) bool {
+	if !gdIdentifier.MatchString(t) {
+		return false
+	}
+	if strings.Contains(t, "_") {
+		return true
+	}
+	if strings.ToUpper(t) == t && len(t) <= 5 {
+		return true
+	}
+	for i, r := range t {
+		if i > 0 && unicode.IsUpper(r) {
+			return true
+		}
+	}
+	return false
 }
 
 // scanBinaryStrings walks a binary resource buffer and calls visit for every

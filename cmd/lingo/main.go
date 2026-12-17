@@ -181,7 +181,7 @@ func handleExtract(args []string) {
 	fs.StringVar(&srcLang, "s", "Japanese", "Source language (shorthand)")
 	fs.StringVar(&tgtLang, "target-lang", "Thai", "Target language")
 	fs.StringVar(&tgtLang, "t", "Thai", "Target language (shorthand)")
-	fs.StringVar(&engineFlag, "engine", "", "Game engine (optional: rpgm, renpy, godot, unity)")
+	fs.StringVar(&engineFlag, "engine", "", "Game engine (optional: rpgm, renpy, godot, unity, gamemaker)")
 	fs.StringVar(&engineFlag, "e", "", "Game engine (shorthand)")
 	fs.Parse(args)
 

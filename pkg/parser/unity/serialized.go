@@ -44,7 +44,7 @@ func scanSerializedStrings(data []byte, visit func(off int, s string)) {
 			if data[i+4+l+j] != 0 {
 				good = false
 				break
-		}
+			}
 		}
 		if !good {
 			continue

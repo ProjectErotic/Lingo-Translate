@@ -163,6 +163,14 @@ func (p *Parser) Extract(ctx context.Context, dir string) ([]model.TextEntry, *m
 		return nil, nil, err
 	}
 
+	// UnityFS-packed builds keep every serialized object inside data.unity3d,
+	// so the loose-file walk above finds nothing; decompress and scan it.
+	if bundle := findUnityFSBundle(dir); bundle != "" {
+		if n, berr := p.extractUnityFSBundle(ctx, dir, bundle, &entries, uniqueSet); berr == nil {
+			filesScanned += n
+		}
+	}
+
 	totalWords := 0
 	for _, e := range entries {
 		totalWords += len(strings.Fields(e.Source))

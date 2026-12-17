@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"lingo-translate/pkg/model"
+	"lingo-translate/pkg/parser/gamemaker"
 	"lingo-translate/pkg/parser/generic"
 	"lingo-translate/pkg/parser/godot"
 	"lingo-translate/pkg/parser/libgdx"
@@ -36,6 +37,7 @@ func Registry() []EngineParser {
 		renpy.New(),
 		godot.New(),
 		unity.New(),
+		gamemaker.New(),
 		libgdx.New(),
 		generic.New(),
 	}

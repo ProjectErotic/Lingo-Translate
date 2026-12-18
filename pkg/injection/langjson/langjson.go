@@ -46,6 +46,44 @@ func Detect(gamePath string) bool {
 	return err == nil && !fi.IsDir()
 }
 
+// ExtraFile is a file that has to travel with a distribution patch (path
+// relative to the game root).
+type ExtraFile struct {
+	Path string
+	Data []byte
+}
+
+// PackageExtras returns the bundled file(s) and the support.json language block
+// a distribution patch needs on top of the text JSON: the Thai font (for the
+// Thai target) and the language registration. Mirrors what Deploy installs.
+func PackageExtras(gamePath string, opts DeployOptions) ([]ExtraFile, map[string]interface{}, error) {
+	if !Detect(gamePath) {
+		return nil, nil, fmt.Errorf("no lang/support.json in %s — not a lang/*.json localization game", gamePath)
+	}
+	code, err := resolveCode(opts)
+	if err != nil {
+		return nil, nil, err
+	}
+	data, err := os.ReadFile(filepath.Join(gamePath, "lang", "support.json"))
+	if err != nil {
+		return nil, nil, err
+	}
+	var blocks []map[string]interface{}
+	if err := json.Unmarshal(data, &blocks); err != nil {
+		return nil, nil, fmt.Errorf("failed to parse support.json: %w", err)
+	}
+	var files []ExtraFile
+	var fonts interface{} = -1
+	if code == "tha" {
+		files = append(files, ExtraFile{
+			Path: filepath.ToSlash(filepath.Join("lang", "fonts", thaiFontName)),
+			Data: fontassets.ThaiLightCompact,
+		})
+		fonts = fontsBlock(thaiFontName, findFontsTemplate(blocks))
+	}
+	return files, map[string]interface{}{"lang_name": code, "fonts": fonts}, nil
+}
+
 func resolveCode(opts DeployOptions) (string, error) {
 	if c := strings.ToLower(strings.TrimSpace(opts.LangCode)); c != "" {
 		return c, nil

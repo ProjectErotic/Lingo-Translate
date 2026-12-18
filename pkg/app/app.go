@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -1183,6 +1186,26 @@ func (w *Workspace) ExportPatch(outputPath string) (*patch.PatchPackage, string,
 			UniqueTexts:       len(uniqueMap),
 		},
 		Entries: patchEntries,
+	}
+
+	// lang/*.json games need more than text: register the language in
+	// support.json and ship the Thai font with the package.
+	if langjsonInj.Detect(proj.SourcePath) {
+		extras, block, err := langjsonInj.PackageExtras(proj.SourcePath, langjsonInj.DeployOptions{LanguageName: proj.TargetLang})
+		if err != nil {
+			return nil, "", fmt.Errorf("failed to pack language extras: %w", err)
+		}
+		for _, f := range extras {
+			sum := sha256.Sum256(f.Data)
+			pkg.Files = append(pkg.Files, patch.PatchFile{
+				Path:   f.Path,
+				Data:   base64.StdEncoding.EncodeToString(f.Data),
+				SHA256: hex.EncodeToString(sum[:]),
+			})
+		}
+		if block != nil {
+			pkg.Support = append(pkg.Support, patch.SupportBlock(block))
+		}
 	}
 
 	if err := patch.SavePatch(pkg, outputPath); err != nil {

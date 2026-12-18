@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -29,7 +32,23 @@ type PatchPackage struct {
 	Metadata      map[string]string `json:"metadata,omitempty"`
 	Stats         PatchStats        `json:"stats"`
 	Entries       []PatchEntry      `json:"entries"`
+	// Files are extra files shipped inside the package (e.g. a Thai font for a
+	// lang/*.json game). Path is relative to the game root.
+	Files []PatchFile `json:"files,omitempty"`
+	// Support holds language blocks to upsert into lang/support.json (lang/*
+	// .json games register selectable languages there).
+	Support []SupportBlock `json:"support,omitempty"`
 }
+
+// PatchFile is an extra file distributed with the patch (base64 payload).
+type PatchFile struct {
+	Path   string `json:"path"`             // e.g. lang/fonts/IBMPlexSansThai-Light.otf
+	Data   string `json:"data"`             // base64-encoded bytes
+	SHA256 string `json:"sha256,omitempty"` // hex digest of the decoded bytes
+}
+
+// SupportBlock is one entry of lang/support.json (keys: lang_name, fonts).
+type SupportBlock map[string]interface{}
 
 // PatchStats contains metrics for the patch package
 type PatchStats struct {
@@ -149,5 +168,85 @@ func ApplyPatchToGame(ctx context.Context, patchPath, gameDir, outDir string) er
 		dest = gameDir
 	}
 
-	return engineParser.Inject(ctx, gameDir, dest, entries)
+	if err := engineParser.Inject(ctx, gameDir, dest, entries); err != nil {
+		return err
+	}
+	return applyExtras(dest, pkg)
+}
+
+// applyExtras writes the package's bundled files and upserts its language
+// blocks in lang/support.json so a lang/*.json game gets the font + language
+// registration on top of the text file.
+func applyExtras(dest string, pkg *PatchPackage) error {
+	for _, f := range pkg.Files {
+		data, err := base64.StdEncoding.DecodeString(f.Data)
+		if err != nil {
+			return fmt.Errorf("patch file %s: invalid base64: %w", f.Path, err)
+		}
+		if f.SHA256 != "" {
+			sum := sha256.Sum256(data)
+			if !strings.EqualFold(hex.EncodeToString(sum[:]), f.SHA256) {
+				return fmt.Errorf("patch file %s: sha256 mismatch", f.Path)
+			}
+		}
+		clean := filepath.Clean(f.Path)
+		if filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+			return fmt.Errorf("patch file %s: path escapes the game directory", f.Path)
+		}
+		target := filepath.Join(dest, clean)
+		if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+			return fmt.Errorf("patch file %s: %w", f.Path, err)
+		}
+		if err := os.WriteFile(target, data, 0644); err != nil {
+			return fmt.Errorf("patch file %s: %w", f.Path, err)
+		}
+	}
+	if len(pkg.Support) > 0 {
+		if err := upsertSupportFile(filepath.Join(dest, "lang", "support.json"), pkg.Support); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func upsertSupportFile(supportPath string, blocks []SupportBlock) error {
+	data, err := os.ReadFile(supportPath)
+	if err != nil {
+		return fmt.Errorf("patch registers a language but %s is missing: %w", supportPath, err)
+	}
+	var existing []map[string]interface{}
+	if err := json.Unmarshal(data, &existing); err != nil {
+		return fmt.Errorf("failed to parse %s: %w", supportPath, err)
+	}
+	for _, block := range blocks {
+		name, _ := block["lang_name"].(string)
+		if name == "" {
+			continue
+		}
+		replaced := false
+		for i := range existing {
+			if n, _ := existing[i]["lang_name"].(string); n == name {
+				for k, v := range block {
+					existing[i][k] = v
+				}
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			entry := make(map[string]interface{}, len(block))
+			for k, v := range block {
+				entry[k] = v
+			}
+			existing = append(existing, entry)
+		}
+	}
+	out, err := json.MarshalIndent(existing, "", "    ")
+	if err != nil {
+		return fmt.Errorf("failed to marshal %s: %w", supportPath, err)
+	}
+	if err := os.WriteFile(supportPath, out, 0644); err != nil {
+		return fmt.Errorf("failed to write %s: %w", supportPath, err)
+	}
+	return nil
 }

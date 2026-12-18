@@ -146,3 +146,28 @@ func TestDetect(t *testing.T) {
 		t.Error("Detect should reject a dir without lang/support.json")
 	}
 }
+
+func TestPackageExtrasShipsFontAndRegistration(t *testing.T) {
+	dir := writeGame(t)
+	files, block, err := PackageExtras(dir, DeployOptions{LanguageName: "Thai"})
+	if err != nil {
+		t.Fatalf("PackageExtras: %v", err)
+	}
+	if len(files) != 1 || files[0].Path != "lang/fonts/"+thaiFontName {
+		t.Fatalf("unexpected files: %+v", files)
+	}
+	if len(files[0].Data) != len(fontassets.ThaiLightCompact) {
+		t.Errorf("font payload size %d != embedded %d", len(files[0].Data), len(fontassets.ThaiLightCompact))
+	}
+	if block["lang_name"] != "tha" {
+		t.Errorf("lang_name = %v", block["lang_name"])
+	}
+	fonts, ok := block["fonts"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("fonts block missing: %v", block)
+	}
+	base, _ := fonts["base"].(map[string]interface{})
+	if base["font"] != thaiFontName || base["size"] != float64(30) {
+		t.Errorf("fonts base should reuse zh template (30): %#v", base)
+	}
+}

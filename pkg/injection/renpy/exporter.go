@@ -1,21 +1,20 @@
 package renpy
 
 import (
-	_ "embed"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 
+	"lingo-translate/pkg/fontassets"
 	"lingo-translate/pkg/model"
 )
 
-//go:embed assets/IBMPlexSansThai-Light.otf
-var fontLightBytes []byte
-
-//go:embed assets/IBMPlexSansThai-Medium.otf
-var fontMediumBytes []byte
+var (
+	fontLightBytes  = fontassets.ThaiLight
+	fontMediumBytes = fontassets.ThaiMedium
+)
 
 type DeployOptions struct {
 	LanguageName   string // e.g. "Thai"

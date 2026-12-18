@@ -11,6 +11,7 @@ import (
 
 	"lingo-translate/pkg/decision"
 	"lingo-translate/pkg/decision/jev"
+	langjsonInj "lingo-translate/pkg/injection/langjson"
 	renpyInj "lingo-translate/pkg/injection/renpy"
 	rpgmInj "lingo-translate/pkg/injection/rpgm"
 	xunityInj "lingo-translate/pkg/injection/xunity"
@@ -581,6 +582,11 @@ func (w *Workspace) DeployLayer(gamePath, langName string) error {
 		return xunityInj.Deploy(targetGamePath, entries, xunityInj.DeployOptions{
 			LanguageName: langName,
 		})
+	case "generic":
+		if langjsonInj.Detect(targetGamePath) {
+			return langjsonInj.Deploy(targetGamePath, entries, langjsonInj.DeployOptions{LanguageName: langName})
+		}
+		return fmt.Errorf("game has no lang/support.json + lang/*.json system to deploy into (%s)", targetGamePath)
 	default:
 		// Attempt auto-detection if engine string wasn't explicitly set
 		if p, err := parser.DetectEngine(targetGamePath); err == nil && p != nil {
@@ -596,9 +602,11 @@ func (w *Workspace) DeployLayer(gamePath, langName string) error {
 					LanguageName:   langName,
 					OnlyTranslated: true,
 				})
+			} else if p.Name() == "generic" && langjsonInj.Detect(targetGamePath) {
+				return langjsonInj.Deploy(targetGamePath, entries, langjsonInj.DeployOptions{LanguageName: langName})
 			}
 		}
-		return fmt.Errorf("non-destructive additive layer is currently supported for RPG Maker (MV/MZ) and Ren'Py engines (engine: %s)", engine)
+		return fmt.Errorf("non-destructive additive layer is currently supported for RPG Maker (MV/MZ), Ren'Py, Unity (XUnity) and lang/*.json (support.json) games (engine: %s)", engine)
 	}
 }
 

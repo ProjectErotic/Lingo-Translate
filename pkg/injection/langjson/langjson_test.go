@@ -110,7 +110,7 @@ func TestDeployAddsLanguageWithoutTouchingSource(t *testing.T) {
 
 	fontPath := filepath.Join(dir, "lang", "fonts", thaiFontName)
 	fi, err := os.Stat(fontPath)
-	if err != nil || fi.Size() != int64(len(fontassets.ThaiLight)) {
+	if err != nil || fi.Size() != int64(len(fontassets.ThaiLightCompact)) {
 		t.Errorf("Thai font not installed: %v", err)
 	}
 

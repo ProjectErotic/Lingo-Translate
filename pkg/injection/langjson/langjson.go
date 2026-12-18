@@ -183,7 +183,7 @@ func registerLanguage(langDir, supportPath, code string) error {
 		}
 		fontPath := filepath.Join(fontsDir, thaiFontName)
 		if _, err := os.Stat(fontPath); os.IsNotExist(err) {
-			if err := os.WriteFile(fontPath, fontassets.ThaiLight, 0644); err != nil {
+			if err := os.WriteFile(fontPath, fontassets.ThaiLightCompact, 0644); err != nil {
 				return fmt.Errorf("failed to install Thai font %s: %w", fontPath, err)
 			}
 			fmt.Printf("[langjson] installed Thai font -> %s\n", fontPath)
